@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhishGuard — AI Phishing Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --border: #1e1e2e;
+    --accent: #00ff88;
+    --danger: #ff3366;
+    --warning: #ffaa00;
+    --safe: #00ff88;
+    --text: #e0e0f0;
+    --muted: #555577;
+    --glow: 0 0 30px rgba(0,255,136,0.15);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: 
+      linear-gradient(rgba(0,255,136,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,136,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 40px 20px;
+  }
+
+  /* Header */
+  header {
+    text-align: center;
+    margin-bottom: 50px;
+  }
+
+  .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .shield-icon {
+    width: 48px;
+    height: 48px;
+    filter: drop-shadow(0 0 12px var(--accent));
+  }
+
+  h1 {
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    font-weight: 800;
+    letter-spacing: -2px;
+    background: linear-gradient(135deg, #fff 30%, var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .tagline {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-top: 8px;
+  }
+
+  /* Main card */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    margin-bottom: 24px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.5;
+  }
+
+  .section-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+
+  /* Input fields */
+  .field {
+    margin-bottom: 20px;
+  }
+
+  label {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-bottom: 8px;
+    font-family: 'Space Mono', monospace;
+  }
+
+  input[type="text"], textarea {
+    width: 100%;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.85rem;
+    padding: 14px 16px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    resize: vertical;
+    outline: none;
+  }
+
+  input[type="text"]:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(0,255,136,0.1);
+  }
+
+  textarea { min-height: 200px; }
+
+  /* Analyze button */
+  .btn-analyze {
+    width: 100%;
+    padding: 18px;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 10px;
+    font-family: 'Syne', sans-serif;
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+    text-transform: uppercase;
+  }
+
+  .btn-analyze:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,255,136,0.35);
+  }
+
+  .btn-analyze:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* Loading */
+  .loading {
+    display: none;
+    text-align: center;
+    padding: 40px;
+  }
+
+  .loading.active { display: block; }
+
+  .spinner {
+    width: 48px;
+    height: 48px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 16px;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-text {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--muted);
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse { 0%,100%{opacity:0.4} 50%{opacity:1} }
+
+  /* Result */
+  .result {
+    display: none;
+    animation: fadeIn 0.5s ease;
+  }
+
+  .result.active { display: block; }
+
+  @keyframes fadeIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+
+  /* Risk meter */
+  .risk-meter {
+    margin-bottom: 28px;
+  }
+
+  .risk-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-bottom: 12px;
+  }
+
+  .risk-label {
+    font-size: 0.75rem;
+    font-family: 'Space Mono', monospace;
+    color: var(--muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .risk-score {
+    font-size: 3rem;
+    font-weight: 800;
+    line-height: 1;
+    font-family: 'Space Mono', monospace;
+  }
+
+  .risk-bar-bg {
+    height: 8px;
+    background: var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .risk-bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 1s ease;
+    width: 0%;
+  }
+
+  .verdict-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    border-radius: 100px;
+    font-weight: 700;
+    font-size: 0.9rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 24px;
+    border: 1px solid currentColor;
+  }
+
+  /* Indicators grid */
+  .indicators {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .indicator {
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .indicator-icon {
+    font-size: 1.2rem;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .indicator-text {
+    font-size: 0.82rem;
+    color: var(--text);
+    line-height: 1.4;
+  }
+
+  .indicator-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    display: block;
+    margin-bottom: 3px;
+  }
+
+  /* Analysis text */
+  .analysis-box {
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    font-size: 0.88rem;
+    line-height: 1.7;
+    color: var(--text);
+    white-space: pre-wrap;
+    font-family: 'Space Mono', monospace;
+  }
+
+  /* Tips */
+  .tips-card {
+    background: rgba(0,255,136,0.04);
+    border: 1px solid rgba(0,255,136,0.15);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-top: 20px;
+  }
+
+  .tips-title {
+    font-size: 0.75rem;
+    font-family: 'Space Mono', monospace;
+    color: var(--accent);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .tip-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 8px;
+    font-size: 0.85rem;
+    color: #aaa;
+    line-height: 1.5;
+  }
+
+  .tip-dot {
+    color: var(--accent);
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  /* Reset button */
+  .btn-reset {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 12px 24px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    cursor: pointer;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    margin-top: 16px;
+  }
+
+  .btn-reset:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Examples */
+  .examples {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+
+  .example-chip {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    padding: 6px 14px;
+    font-size: 0.75rem;
+    font-family: 'Space Mono', monospace;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .example-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Footer */
+  footer {
+    text-align: center;
+    margin-top: 40px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 2px;
+  }
+
+  .error-box {
+    background: rgba(255,51,102,0.08);
+    border: 1px solid rgba(255,51,102,0.3);
+    border-radius: 10px;
+    padding: 16px 20px;
+    color: #ff6688;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.82rem;
+    display: none;
+  }
+
+  .error-box.active { display: block; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="logo">
+      <svg class="shield-icon" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M24 4L8 10V24C8 33.6 15.2 42.4 24 44C32.8 42.4 40 33.6 40 24V10L24 4Z" stroke="#00ff88" stroke-width="2" fill="rgba(0,255,136,0.08)"/>
+        <path d="M17 24L22 29L31 19" stroke="#00ff88" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <h1>PhishGuard</h1>
+    </div>
+    <p class="tagline">AI-Powered Phishing Email Detector</p>
+  </header>
+
+  <!-- Input Card -->
+  <div class="card" id="inputCard">
+    <div class="section-label">// Analyze Email</div>
+
+    <div class="field">
+      <label>EMAIL SUBJECT (optional)</label>
+      <input type="text" id="emailSubject" placeholder="e.g. Urgent: Your account has been suspended!">
+    </div>
+
+    <div class="field">
+      <label>EMAIL SENDER (optional)</label>
+      <input type="text" id="emailSender" placeholder="e.g. support@paypa1-security.com">
+    </div>
+
+    <div class="field">
+      <label>EMAIL BODY *</label>
+      <textarea id="emailBody" placeholder="Paste the full email content here..."></textarea>
+    </div>
+
+    <div class="section-label" style="margin-top:4px;">// Quick Examples</div>
+    <div class="examples">
+      <span class="example-chip" onclick="loadExample('phishing')">🎣 Phishing Sample</span>
+      <span class="example-chip" onclick="loadExample('safe')">✅ Safe Email Sample</span>
+      <span class="example-chip" onclick="loadExample('bank')">🏦 Bank Scam Sample</span>
+    </div>
+
+    <br>
+    <button class="btn-analyze" onclick="analyzeEmail()" id="analyzeBtn">
+      🔍 Analyze Email
+    </button>
+  </div>
+
+  <!-- Loading -->
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <p class="loading-text">Scanning for phishing indicators...</p>
+  </div>
+
+  <!-- Error -->
+  <div class="error-box" id="errorBox"></div>
+
+  <!-- Result Card -->
+  <div class="card result" id="resultCard">
+    <div class="section-label">// Analysis Result</div>
+
+    <div class="risk-meter">
+      <div class="risk-header">
+        <span class="risk-label">Risk Score</span>
+        <span class="risk-score" id="riskScoreText">--</span>
+      </div>
+      <div class="risk-bar-bg">
+        <div class="risk-bar-fill" id="riskBar"></div>
+      </div>
+    </div>
+
+    <div id="verdictBadge" class="verdict-badge"></div>
+
+    <div class="section-label">// Red Flags Detected</div>
+    <div class="indicators" id="indicators"></div>
+
+    <div class="section-label">// Detailed Analysis</div>
+    <div class="analysis-box" id="analysisText"></div>
+
+    <div class="tips-card" id="tipsCard">
+      <div class="tips-title">// What To Do</div>
+      <div id="tipsList"></div>
+    </div>
+
+    <button class="btn-reset" onclick="resetApp()">↩ Analyze Another Email</button>
+  </div>
+
+  <footer>PHISHGUARD v1.0 — Built with MeDo AI &nbsp;|&nbsp; #BuiltWithMeDo</footer>
+</div>
+
+<script>
+const EXAMPLES = {
+  phishing: {
+    subject: "URGENT: Your PayPal account has been LIMITED!",
+    sender: "security@paypa1-support.net",
+    body: `Dear Customer,
+
+We have detected unusual activity on your PayPal account. Your account access has been LIMITED until you verify your information.
+
+CLICK HERE IMMEDIATELY to restore your account:
+http://paypal-verify-secure.xyz/login
+
+You must verify within 24 HOURS or your account will be PERMANENTLY SUSPENDED.
+
+Required information:
+- Full Name
+- Credit Card Number
+- CVV and Expiry Date  
+- Social Security Number
+- Date of Birth
+
+This is an automated security alert. Please do not ignore this message.
+
+Regards,
+PayPal Security Team`
+  },
+  safe: {
+    subject: "Your monthly statement is ready",
+    sender: "statements@bankofamerica.com",
+    body: `Hi John,
+
+Your monthly statement for October 2024 is now available in your online banking portal.
+
+To view your statement, please log in to your account at bankofamerica.com.
+
+Account ending in: ****4521
+Statement period: Oct 1 - Oct 31, 2024
+
+If you have any questions, please contact us at 1-800-432-1000 or visit your nearest branch.
+
+Thank you for banking with us.
+
+Bank of America Customer Service`
+  },
+  bank: {
+    subject: "You have WON $1,000,000 - Claim NOW",
+    sender: "lottery@prize-winner-claim.co",
+    body: `CONGRATULATIONS!!!
+
+You have been selected as our LUCKY WINNER for $1,000,000 USD in our annual lottery!
+
+To claim your prize you must:
+1. Send $500 processing fee to our agent
+2. Provide your bank account details
+3. Keep this strictly confidential
+
+Contact our agent Mr. James Williams at:
+Email: claim.agent@gmail.com
+WhatsApp: +44 7700 900077
+
+This offer expires in 48 HOURS. Act NOW to claim your winnings!
+
+International Lottery Commission`
+  }
+};
+
+function loadExample(type) {
+  const ex = EXAMPLES[type];
+  document.getElementById('emailSubject').value = ex.subject;
+  document.getElementById('emailSender').value = ex.sender;
+  document.getElementById('emailBody').value = ex.body;
+}
+
+async function analyzeEmail() {
+  const subject = document.getElementById('emailSubject').value.trim();
+  const sender = document.getElementById('emailSender').value.trim();
+  const body = document.getElementById('emailBody').value.trim();
+
+  if (!body) {
+    showError('Please paste the email body to analyze.');
+    return;
+  }
+
+  setLoading(true);
+  hideError();
+  hideResult();
+
+  const prompt = `You are a cybersecurity expert specializing in phishing email detection. Analyze this email and respond ONLY with a valid JSON object — no markdown, no explanation outside JSON.
+
+Email Subject: ${subject || 'Not provided'}
+Email Sender: ${sender || 'Not provided'}
+Email Body:
+${body}
+
+Respond with this exact JSON structure:
+{
+  "risk_score": <number 0-100>,
+  "verdict": "<SAFE|SUSPICIOUS|PHISHING>",
+  "verdict_reason": "<one sentence summary>",
+  "indicators": [
+    {"icon": "<emoji>", "label": "<short label>", "detail": "<detail>", "type": "<danger|warning|safe>"}
+  ],
+  "analysis": "<2 paragraph analysis>",
+  "tips": ["<tip 1>", "<tip 2>", "<tip 3>"]
+}`;
+
+  try {
+    const response = await fetch("/.netlify/functions/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt })
+    });
+
+    const data = await response.json();
+
+    if (data.error) {
+      showError('API Error: ' + data.error.message);
+      return;
+    }
+
+    const text = (data.content || []).map(i => i.text || '').join('');
+
+    if (!text) {
+      showError('Empty response from API. Stop reason: ' + (data.stop_reason || 'unknown'));
+      return;
+    }
+
+    // Extract first valid JSON block
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      showError('No JSON in response. Raw: ' + text.substring(0, 200));
+      return;
+    }
+
+    let result;
+    try {
+      result = JSON.parse(jsonMatch[0]);
+    } catch(pe) {
+      showError('JSON parse failed: ' + pe.message);
+      return;
+    }
+
+    showResult(result);
+  } catch (err) {
+    showError('Network error: ' + err.message);
+  } finally {
+    setLoading(false);
+  }
+}
+
+function showResult(r) {
+  const score = r.risk_score;
+  const verdict = r.verdict;
+
+  // Colors
+  let color = score < 30 ? 'var(--safe)' : score < 65 ? 'var(--warning)' : 'var(--danger)';
+  let verdictEmoji = verdict === 'SAFE' ? '✅' : verdict === 'SUSPICIOUS' ? '⚠️' : '🚨';
+
+  // Risk score
+  document.getElementById('riskScoreText').textContent = score + '/100';
+  document.getElementById('riskScoreText').style.color = color;
+
+  const bar = document.getElementById('riskBar');
+  bar.style.background = color;
+  bar.style.boxShadow = `0 0 12px ${color}`;
+  setTimeout(() => { bar.style.width = score + '%'; }, 100);
+
+  // Verdict badge
+  const badge = document.getElementById('verdictBadge');
+  badge.style.color = color;
+  badge.innerHTML = `<span>${verdictEmoji}</span><span>${verdict}</span><span style="font-weight:400;font-size:0.8rem;opacity:0.8">— ${r.verdict_reason}</span>`;
+
+  // Indicators
+  const indEl = document.getElementById('indicators');
+  indEl.innerHTML = (r.indicators || []).map(ind => {
+    const typeColor = ind.type === 'danger' ? 'var(--danger)' : ind.type === 'warning' ? 'var(--warning)' : 'var(--safe)';
+    return `<div class="indicator" style="border-color:${typeColor}22">
+      <div class="indicator-icon">${ind.icon}</div>
+      <div class="indicator-text">
+        <span class="indicator-label" style="color:${typeColor}">${ind.label}</span>
+        ${ind.detail}
+      </div>
+    </div>`;
+  }).join('');
+
+  // Analysis
+  document.getElementById('analysisText').textContent = r.analysis;
+
+  // Tips
+  const tipsList = document.getElementById('tipsList');
+  tipsList.innerHTML = (r.tips || []).map(tip =>
+    `<div class="tip-item"><span class="tip-dot">▶</span><span>${tip}</span></div>`
+  ).join('');
+
+  document.getElementById('resultCard').classList.add('active');
+  document.getElementById('resultCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function setLoading(on) {
+  document.getElementById('loading').classList.toggle('active', on);
+  document.getElementById('analyzeBtn').disabled = on;
+  document.getElementById('analyzeBtn').textContent = on ? '⏳ Analyzing...' : '🔍 Analyze Email';
+  document.getElementById('inputCard').style.opacity = on ? '0.5' : '1';
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorBox');
+  el.textContent = '⚠️ ' + msg;
+  el.classList.add('active');
+}
+
+function hideError() { document.getElementById('errorBox').classList.remove('active'); }
+function hideResult() { document.getElementById('resultCard').classList.remove('active'); }
+
+function resetApp() {
+  hideResult();
+  hideError();
+  document.getElementById('emailSubject').value = '';
+  document.getElementById('emailSender').value = '';
+  document.getElementById('emailBody').value = '';
+  document.getElementById('riskBar').style.width = '0%';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+</script>
+</body>
+</html>
